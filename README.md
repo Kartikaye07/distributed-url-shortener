@@ -1,14 +1,14 @@
 # Distributed URL Shortener
 
-High-throughput URL shortening service built with **FastAPI**, **PostgreSQL**, **SQLAlchemy (Async)**, and **Redis**.
+Asynchronous URL shortening service built with **FastAPI**, **PostgreSQL**, **SQLAlchemy (Async)**, and **Redis**.
 
-## Architecture Highlights
-- **Collision-Free Key Generation:** Encodes auto-incremented database primary keys using Base62 (`[0-9a-zA-Z]`) via `db.flush()`, eliminating hash-collision retries.
-- **Cache-Aside Read Path:** Redirect lookups check Redis (`SETEX` with configurable TTL) prior to querying PostgreSQL.
-- **Atomic Distributed Rate Limiting:** Enforces per-IP sliding-window rate limits using an atomic Redis Lua script (`ZREMRANGEBYSCORE` + `ZCARD` + `ZADD`), preventing race conditions across concurrent workers.
+## Features & Architecture
+- **Collision-Free Key Generation & Custom Aliases:** Encodes auto-incremented database primary keys using Base62 (`[0-9a-zA-Z]`) via `db.flush()` when no alias is specified, or supports custom 3–32 character aliases with `409 Conflict` handling on duplicates.
+- **Link Expiration (`TTL`):** Supports optional `expires_in_seconds` on creation, returning `410 Gone` on expired redirects and capping Redis cache TTLs to remaining link lifetime.
+- **Cache-Aside Read Path:** Checks Redis (`url:{short_code}`) before querying PostgreSQL on `GET /{short_code}` and returns HTTP `307` redirects so click analytics stay accurate.
+- **Write-Behind Click Buffering:** Increments `clicks:buffer` in Redis on redirects instead of hitting PostgreSQL per request, draining buffered counts to PostgreSQL every 5 seconds and on shutdown while combining buffered + stored counts on `GET /api/v1/stats/{short_code}`.
+- **Atomic Distributed Rate Limiting:** Enforces per-IP sliding-window rate limits using a Redis Lua script (`ZREMRANGEBYSCORE`, `ZCARD`, `ZADD`, `PEXPIRE`) to avoid race conditions under concurrent requests.
 
 ## Quickstart
 ```bash
 docker compose up --build
-```
-- Interactive API docs: `http://localhost:8000/docs`
